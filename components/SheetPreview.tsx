@@ -1,4 +1,3 @@
-
 import React from 'react';
 import { PedagogicalSheet } from '../types';
 
@@ -7,132 +6,203 @@ interface SheetPreviewProps {
 }
 
 const SheetPreview: React.FC<SheetPreviewProps> = ({ sheet }) => {
-  const isArabic = /[\u0600-\u06FF]/.test(sheet.title) || /[\u0600-\u06FF]/.test(sheet.competence) || /[\u0600-\u06FF]/.test(sheet.oa);
+  const isArabic =
+    /[\u0600-\u06FF]/.test(sheet.title) ||
+    /[\u0600-\u06FF]/.test(sheet.competence) ||
+    /[\u0600-\u06FF]/.test(sheet.oa);
   const dir = isArabic ? 'rtl' : 'ltr';
   const textAlign = isArabic ? 'text-right' : 'text-left';
-  const fontFamily = isArabic ? "'Amiri', 'Traditional Arabic', serif" : "'Inter', sans-serif";
+  const fontFamily = isArabic
+    ? "'Amiri', 'Traditional Arabic', serif"
+    : "'DM Sans', Arial, sans-serif";
 
   return (
-    <div 
-      className="sheet-container bg-white p-8 print:p-0 text-slate-900 min-h-[1080px] flex flex-col mx-auto" 
-      dir={dir} 
-      style={{ 
-        width: '100%', 
+    <div
+      className="sheet-container bg-[#ffffff] p-8 print:p-0 text-[#0f172a] min-h-[1080px] flex flex-col mx-auto"
+      dir={dir}
+      style={{
+        width: '100%',
         maxWidth: '210mm',
-        fontFamily: fontFamily
+        fontFamily,
+        backgroundColor: '#ffffff',
+        color: '#0f172a',
       }}
     >
-      {/* En-tête Institutionnel Premium */}
-      <div className={`flex justify-between items-center border-b-4 border-black pb-4 mb-6 ${isArabic ? 'flex-row-reverse' : ''}`}>
-        <div className={`text-[10px] font-bold uppercase space-y-1 ${textAlign} w-1/3`}>
+      {/* En-tête Institutionnel */}
+      <div
+        className={`flex justify-between items-start border-b-2 border-[#000000] pb-4 mb-5 ${
+          isArabic ? 'flex-row-reverse' : ''
+        }`}
+      >
+        <div className={`text-[10px] font-semibold uppercase space-y-1 ${textAlign} w-1/3`}>
           <p>République du Sénégal</p>
           <p>Ministère de l'Éducation Nationale</p>
-          <p>Inspection de l'Éducation : .........................</p>
-          <p>École : ...........................................................</p>
+          <p>IEF : .............................................</p>
+          <p>École : .........................................</p>
         </div>
         <div className="text-center w-1/3">
-          <div className="inline-block border-2 border-black p-3 mb-2 shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">
-            <h1 className="text-xl font-black uppercase leading-none">FICHE DE PRÉPARATION</h1>
+          <div className="inline-block border-2 border-[#000000] px-4 py-2 mb-1.5">
+            <h1 className="text-base font-extrabold uppercase leading-tight tracking-tight">
+              FICHE DE PRÉPARATION
+            </h1>
           </div>
-          <p className="text-[11px] font-black uppercase tracking-widest text-indigo-600 print:text-black">Modèle APC - Guide Pédagogique</p>
+          <p className="text-[10px] font-bold uppercase tracking-wider text-[#334155] print:text-[#000000]">
+            Approche Par les Compétences (CEB)
+          </p>
         </div>
-        <div className={`text-[10px] font-bold uppercase space-y-1 ${isArabic ? 'text-left' : 'text-right'} w-1/3`}>
-          <p className="text-[12px] font-black bg-slate-100 print:bg-transparent px-2 py-1 rounded">Classe : {sheet.gradeLevel}</p>
-          <p>Effectif : ........... G: .... F: ....</p>
+        <div
+          className={`text-[10px] font-semibold uppercase space-y-1 ${
+            isArabic ? 'text-left' : 'text-right'
+          } w-1/3 tabular-nums`}
+        >
+          <p className="text-[11px] font-extrabold">Classe : {sheet.gradeLevel}</p>
+          <p>Effectif : ....... G : .... F : ....</p>
           <p>Date : {new Date(sheet.createdAt).toLocaleDateString('fr-FR')}</p>
         </div>
       </div>
 
-      {/* Cadre Curriculaire - Déclinaison Complète */}
-      <div className="mb-6">
-        <div className={`grid grid-cols-2 border-2 border-black p-3 bg-slate-50 print:bg-white ${textAlign} text-[11px] gap-y-2`}>
+      {/* Cadre Curriculaire */}
+      <div className="mb-5 border border-[#000000]">
+        <div
+          className={`grid grid-cols-2 border-b border-[#000000] p-3 bg-[#f8fafc] print:bg-[#ffffff] ${textAlign} text-[11px] gap-y-2 gap-x-4`}
+        >
           <div>
-            <span className="font-black underline">DOMAINE :</span> <span className="uppercase">{sheet.domain}</span>
+            <span className="font-bold">DOMAINE :</span>{' '}
+            <span className="uppercase">{sheet.domain || '—'}</span>
           </div>
           <div>
-            <span className="font-black underline">S-DOMAINE :</span> <span className="uppercase">{sheet.subDomain}</span>
+            <span className="font-bold">SOUS-DOMAINE :</span>{' '}
+            <span className="uppercase">{sheet.subDomain || '—'}</span>
           </div>
           <div>
-            <span className="font-black underline">DISCIPLINE :</span> <span className="uppercase">{sheet.discipline || '/'}</span>
+            <span className="font-bold">DISCIPLINE :</span>{' '}
+            <span className="uppercase">{sheet.discipline || '/'}</span>
           </div>
           <div>
-            <span className="font-black underline">ACTIVITÉ :</span> <span className="uppercase">{sheet.subject}</span>
+            <span className="font-bold">ACTIVITÉ :</span>{' '}
+            <span className="uppercase">{sheet.subject || '—'}</span>
           </div>
         </div>
-        
-        <div className={`p-4 border-2 border-black border-t-0 ${textAlign} space-y-3`}>
-          <div className="flex items-start gap-3">
-            <span className="font-black text-[12px] uppercase whitespace-nowrap bg-black text-white px-2 py-0.5">TITRE :</span>
-            <span className="font-black text-[14px] uppercase underline decoration-2 underline-offset-4">{sheet.title}</span>
-          </div>
-          
-          <div className="text-[11px] leading-relaxed">
-            <span className="font-black uppercase text-indigo-700 print:text-black">Compétence de Base (CB) :</span> 
-            <p className="mt-1 pl-4 border-l-4 border-slate-200 print:border-black italic font-medium">{sheet.competence}</p>
+
+        <div className={`p-4 ${textAlign} space-y-3`}>
+          <div className="flex items-baseline gap-2.5">
+            <span className="font-bold text-[11px] uppercase whitespace-nowrap bg-[#0f172a] text-[#ffffff] print:bg-[#000000] px-2 py-0.5">
+              TITRE :
+            </span>
+            <span className="font-extrabold text-[14px] uppercase">
+              {sheet.title}
+            </span>
           </div>
 
-          <div className="grid grid-cols-2 gap-6 text-[11px]">
-            <div className="bg-slate-50 print:bg-transparent p-2 border border-slate-200 print:border-black">
-              <span className="font-black uppercase block border-b border-black mb-1">Palier :</span>
+          <div className="text-[11px] leading-relaxed">
+            <span className="font-bold uppercase text-[#0f172a]">
+              Compétence de Base (CB) :
+            </span>
+            <p className="mt-1 text-[#1e293b] italic">{sheet.competence}</p>
+          </div>
+
+          <div className="grid grid-cols-2 gap-4 text-[11px]">
+            <div className="bg-[#f8fafc] print:bg-transparent p-2.5 border border-[#cbd5e1] print:border-[#000000]">
+              <span className="font-bold uppercase block border-b border-[#cbd5e1] print:border-[#000000] pb-1 mb-1">
+                Palier :
+              </span>
               <span>{sheet.level}</span>
             </div>
-            <div className="bg-slate-50 print:bg-transparent p-2 border border-slate-200 print:border-black">
-              <span className="font-black uppercase block border-b border-black mb-1">Obj. d'Apprentissage (OA) :</span>
+            <div className="bg-[#f8fafc] print:bg-transparent p-2.5 border border-[#cbd5e1] print:border-[#000000]">
+              <span className="font-bold uppercase block border-b border-[#cbd5e1] print:border-[#000000] pb-1 mb-1">
+                Objectif d'Apprentissage (OA) :
+              </span>
               <span>{sheet.oa}</span>
             </div>
           </div>
 
-          <div className="pt-2">
-            <div className="bg-indigo-600 text-white print:bg-slate-200 print:text-black p-3 rounded-sm border-l-8 border-indigo-900 print:border-black shadow-md">
-              <span className="font-black uppercase text-[11px]">Objectif Spécifique (OS) :</span>
-              <p className="font-bold text-[12px] mt-1 italic">
-                {sheet.specificObjective}
-              </p>
+          {sheet.contentSummary && (
+            <div className="text-[11px] bg-[#f8fafc] print:bg-transparent p-2.5 border border-[#cbd5e1] print:border-[#000000]">
+              <span className="font-bold uppercase">Contenu : </span>
+              <span>{sheet.contentSummary}</span>
             </div>
+          )}
+
+          <div className="bg-[#0f172a] text-[#ffffff] print:bg-[#f1f5f9] print:text-[#000000] print:border print:border-[#000000] p-3">
+            <span className="font-bold uppercase text-[10px] tracking-wide">
+              Objectif Spécifique (OS) :
+            </span>
+            <p className="font-semibold text-[12px] mt-1">{sheet.specificObjective}</p>
           </div>
         </div>
       </div>
 
-      {/* Intrants - Style Tableau compact */}
-      <div className={`grid grid-cols-4 gap-0 text-[10px] font-bold border-2 border-black border-t-0 mb-6 bg-slate-100 print:bg-white ${isArabic ? 'flex-row-reverse' : ''}`}>
-        <div className="border-r-2 border-black p-2 text-center flex flex-col justify-center">
-          <span className="text-[9px] uppercase">Durée</span>
-          <span className="text-[12px] font-black">{sheet.duration}</span>
+      {/* Intrants */}
+      <div
+        className={`grid grid-cols-4 text-[10px] font-semibold border border-[#000000] mb-5 bg-[#f8fafc] print:bg-[#ffffff] ${
+          isArabic ? 'flex-row-reverse' : ''
+        }`}
+      >
+        <div className="border-r border-[#000000] p-2.5 text-center flex flex-col justify-center">
+          <span className="text-[9px] uppercase text-[#64748b] print:text-[#000000]">
+            Durée
+          </span>
+          <span className="text-[11px] font-bold tabular-nums mt-0.5">
+            {sheet.duration}
+          </span>
         </div>
-        <div className="border-r-2 border-black p-2 text-center flex flex-col justify-center col-span-2">
-          <span className="text-[9px] uppercase">Supports / Matériel</span>
-          <span className="italic truncate">{sheet.material?.collective || 'Tableau, Craies, Guides CEB'}</span>
+        <div className="border-r border-[#000000] p-2.5 text-center flex flex-col justify-center col-span-2">
+          <span className="text-[9px] uppercase text-[#64748b] print:text-[#000000]">
+            Matériel / Supports
+          </span>
+          <span className="mt-0.5">
+            Coll. : {sheet.material?.collective || 'Tableau, craies, guide CEB'}
+            {sheet.material?.individual
+              ? ` · Ind. : ${sheet.material.individual}`
+              : ''}
+          </span>
         </div>
-        <div className="p-2 text-center flex flex-col justify-center">
-          <span className="text-[9px] uppercase">Référence</span>
-          <span className="truncate">{sheet.reference || 'Guide Pédagogique'}</span>
+        <div className="p-2.5 text-center flex flex-col justify-center">
+          <span className="text-[9px] uppercase text-[#64748b] print:text-[#000000]">
+            Référence
+          </span>
+          <span className="mt-0.5">{sheet.reference || 'Guide Pédagogique'}</span>
         </div>
       </div>
 
-      {/* Tableau de Déroulement - Occupation Optimale */}
+      {/* Tableau de Déroulement */}
       <div className="flex-grow">
-        <table className="w-full border-collapse border-2 border-black text-[11pt]" dir={dir}>
+        <table className="w-full border-collapse border border-[#000000] text-[11px]" dir={dir}>
           <thead>
-            <tr className="bg-slate-900 text-white print:bg-slate-300 print:text-black font-black uppercase text-[10px]">
-              <th className="p-4 w-[14%] border-r-2 border-black text-center">Étapes</th>
-              <th className="p-4 w-[16%] border-r-2 border-black text-center">Objectifs</th>
-              <th className="p-4 w-[35%] border-r-2 border-black">Activités du Maître</th>
-              <th className="p-4 w-[35%]">Activités des Élèves</th>
+            <tr className="bg-[#0f172a] text-[#ffffff] print:bg-[#e2e8f0] print:text-[#000000] font-bold uppercase text-[10px]">
+              <th className="p-3 w-[15%] border border-[#000000] text-center">Étapes</th>
+              <th className="p-3 w-[17%] border border-[#000000] text-center">
+                O.P.I / Objectifs
+              </th>
+              <th className="p-3 w-[34%] border border-[#000000]">
+                Activités du Maître
+              </th>
+              <th className="p-3 w-[34%] border border-[#000000]">
+                Activités des Élèves
+              </th>
             </tr>
           </thead>
           <tbody>
             {sheet.steps.map((step, idx) => (
-              <tr key={idx} className="align-top border-b-2 border-black group break-inside-avoid">
-                <td className={`p-3 font-black uppercase text-[10px] bg-slate-50 print:bg-transparent border-r-2 border-black ${textAlign}`}>
+              <tr key={idx} className="align-top break-inside-avoid">
+                <td
+                  className={`p-3 font-bold uppercase text-[10px] bg-[#f8fafc] print:bg-transparent border border-[#000000] ${textAlign}`}
+                >
                   {step.name}
                 </td>
-                <td className={`p-3 text-[10px] italic border-r-2 border-black ${textAlign}`}>
+                <td
+                  className={`p-3 text-[10px] italic border border-[#000000] ${textAlign}`}
+                >
                   {step.objective}
                 </td>
-                <td className={`p-4 text-[11px] leading-relaxed text-justify border-r-2 border-black ${textAlign}`}>
+                <td
+                  className={`p-3 text-[11px] leading-relaxed border border-[#000000] whitespace-pre-line ${textAlign}`}
+                >
                   {step.teacherActivity}
                 </td>
-                <td className={`p-4 text-[11px] leading-relaxed text-justify ${textAlign}`}>
+                <td
+                  className={`p-3 text-[11px] leading-relaxed border border-[#000000] whitespace-pre-line ${textAlign}`}
+                >
                   {step.studentActivity}
                 </td>
               </tr>
@@ -142,28 +212,30 @@ const SheetPreview: React.FC<SheetPreviewProps> = ({ sheet }) => {
       </div>
 
       {/* Observations */}
-      <div className="mt-6 border-2 border-black p-3 text-[10px] italic h-24 relative">
-        <span className="font-black uppercase not-italic bg-white px-2 absolute -top-3 left-4 border border-black">Observations du Directeur / IEF :</span>
-        <div className="mt-4 space-y-3 opacity-20">
-          <div className="border-b border-black w-full"></div>
-          <div className="border-b border-black w-full"></div>
+      <div className="mt-5 border border-[#000000] p-3 text-[10px] h-20 relative">
+        <span className="font-bold uppercase bg-[#ffffff] px-1.5 -mt-5 inline-block border border-[#000000] text-[9px]">
+          Observations du Directeur / IEF :
+        </span>
+      </div>
+
+      {/* Signatures */}
+      <div
+        className={`mt-6 grid grid-cols-2 gap-16 px-12 text-[11px] font-bold uppercase text-center ${
+          isArabic ? 'flex-row-reverse' : ''
+        }`}
+      >
+        <div className="space-y-12">
+          <p className="underline underline-offset-4">L'Enseignant</p>
+          <div className="h-8 border-b border-dashed border-[#cbd5e1] print:border-none" />
+        </div>
+        <div className="space-y-12">
+          <p className="underline underline-offset-4">Visa Direction / IEF</p>
+          <div className="h-8 border-b border-dashed border-[#cbd5e1] print:border-none" />
         </div>
       </div>
 
-      {/* Pied de page et Signatures */}
-      <div className={`mt-8 grid grid-cols-2 gap-20 px-16 text-[11px] font-black uppercase text-center ${isArabic ? 'flex-row-reverse' : ''}`}>
-        <div className="space-y-16">
-          <p className="underline underline-offset-8">L'Enseignant</p>
-          <div className="h-12 border-2 border-dashed border-slate-200 print:border-none"></div>
-        </div>
-        <div className="space-y-16">
-          <p className="underline underline-offset-8">Visa Direction / IEF</p>
-          <div className="h-12 border-2 border-dashed border-slate-200 print:border-none"></div>
-        </div>
-      </div>
-
-      <footer className="mt-auto pt-6 text-center text-[8px] text-slate-400 font-black uppercase tracking-[0.3em] no-print border-t border-slate-100">
-        KABO GenFiches AI 2.0 • Le Guide Pédagogique Numérique du Sénégal
+      <footer className="mt-auto pt-6 text-center text-[9px] text-[#94a3b8] font-medium tracking-wider no-print border-t border-[#f1f5f9]">
+        KABO GenFiches AI 2.0 · Fiche Pédagogique Officielle CEB Sénégal
       </footer>
     </div>
   );

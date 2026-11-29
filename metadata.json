@@ -1,5 +1,8 @@
 {
   "name": "KABO GenFiches AI 2.0",
-  "description": "An intelligent pedagogical sheet designer that helps educators create structured lesson plans, exercise sheets, and educational materials using AI-powered generation.",
-  "requestFramePermissions": []
+  "description": "Plateforme web de conception de fiches pédagogiques conformes au Curriculum de l'Éducation de Base (CEB / APC) du Sénégal.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
 }
