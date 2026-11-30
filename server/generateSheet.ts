@@ -205,6 +205,37 @@ async function viaGemini(d: Demande, apiKey: string, baseUrl?: string): Promise<
   return JSON.parse(nettoyerJson(text)) as FicheBrute;
 }
 
+/* ---------- Méthode OpenAI-compatible : Groq, OpenRouter… (clé gratuite, sans carte) ---------- */
+const DESCRIPTION_JSON = `Réponds UNIQUEMENT par un objet JSON avec ces clés : title, domain, subDomain, discipline, activity, competence, level, oa, contentSummary, specificObjective, duration, reference, material {collective, individual}, steps [{name, objective, teacherActivity, studentActivity}] (5 étapes APC).`;
+
+async function viaCompatibleOpenAI(d: Demande, apiKey: string, baseUrl: string, modele: string): Promise<FicheBrute> {
+  const res = await fetch(`${baseUrl.replace(/\/$/, '')}/chat/completions`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
+    signal: AbortSignal.timeout(DELAI_IA_MS),
+    body: JSON.stringify({
+      model: modele,
+      temperature: 0.4,
+      response_format: { type: 'json_object' },
+      messages: [
+        { role: 'system', content: `${consignesSysteme()}\n\n${DESCRIPTION_JSON}` },
+        { role: 'user', content: construirePrompt(d) },
+      ],
+    }),
+  });
+  const json = (await res.json().catch(() => ({}))) as {
+    error?: { message?: string } | string;
+    choices?: { message?: { content?: string } }[];
+  };
+  if (!res.ok) {
+    const msg = typeof json.error === 'string' ? json.error : json.error?.message;
+    throw new Error(`HTTP ${res.status} ${msg || ''}`.trim());
+  }
+  const texte = json.choices?.[0]?.message?.content;
+  if (!texte) throw new Error("Réponse vide du service d'IA.");
+  return JSON.parse(nettoyerJson(texte)) as FicheBrute;
+}
+
 /* ---------- Méthode 3 : générateur APC local (référentiel CEB, sans IA) ---------- */
 const sansAccents = (t: string) =>
   (t || '').toLowerCase().normalize('NFD').replace(/\p{Mn}+/gu, '').trim();
@@ -293,6 +324,17 @@ export async function genererFiche(
   if (process.env.VERCEL || process.env.AI_GATEWAY_API_KEY) {
     methodes.push({ nom: `Vercel AI Gateway (${MODELE_PASSERELLE})`, run: () => viaPasserelleVercel(demande) });
   }
+  const cleCompatible = process.env.OPENAI_COMPAT_API_KEY || process.env.GROQ_API_KEY || process.env.OPENROUTER_API_KEY;
+  if (cleCompatible) {
+    const viaOpenRouter = !process.env.OPENAI_COMPAT_API_KEY && !process.env.GROQ_API_KEY;
+    const baseUrl =
+      process.env.OPENAI_COMPAT_BASE_URL ||
+      (viaOpenRouter ? process.env.OPENROUTER_BASE_URL || 'https://openrouter.ai/api/v1' : 'https://api.groq.com/openai/v1');
+    const modele =
+      process.env.OPENAI_COMPAT_MODEL || (viaOpenRouter ? 'openrouter/free' : 'llama-3.3-70b-versatile');
+    const hote = baseUrl.replace(/^https?:\/\//, '').split('/')[0];
+    methodes.push({ nom: `${hote} (${modele})`, run: () => viaCompatibleOpenAI(demande, cleCompatible, baseUrl, modele) });
+  }
   if (apiKey) {
     const baseUrl = process.env.GOOGLE_GEMINI_BASE_URL;
     methodes.push({
@@ -345,7 +387,9 @@ export async function genererFiche(
       reference: data.reference || `Guide Pédagogique CEB ${gradeLevel}`,
       generator: generateur,
       ...(notice ? { notice } : {}),
-      ...(echecs.length && process.env.NODE_ENV !== 'production' ? { diagnostics: echecs } : {}),
+      // Diagnostic sans secret : méthodes disponibles et motif court des échecs
+      methodes: methodes.map(m => m.nom),
+      ...(echecs.length ? { diagnostics: echecs.map(e => e.replace(/key=[^&\s]+/gi, 'key=***').slice(0, 160)) } : {}),
     },
   };
 }
