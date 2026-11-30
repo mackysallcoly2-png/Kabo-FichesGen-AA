@@ -34,6 +34,8 @@ export interface PedagogicalSheet {
   reference: string; // Bibliographie/Référence
   steps: PedagogicalStep[];
   createdAt: number;
+  generator?: string; // Méthode qui a produit la fiche (passerelle IA, Gemini, modèle local)
+  notice?: string; // Avertissement à afficher (ex. fiche produite sans IA)
 }
 
 export interface GenerationRequest {

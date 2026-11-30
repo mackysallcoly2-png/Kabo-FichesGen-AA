@@ -1,6 +1,18 @@
 # KABO GenFiches AI 2.0
 
-Plateforme web de conception de fiches pédagogiques conformes au Curriculum de l'Éducation de Base (CEB / APC) du Sénégal. La génération par IA utilise Gemini **côté serveur** : la clé n'est jamais envoyée au navigateur.
+Plateforme web de conception de fiches pédagogiques conformes au Curriculum de l'Éducation de Base (CEB / APC) du Sénégal.
+
+## Génération : trois méthodes, jamais bloquante
+
+| Ordre | Méthode | Clé nécessaire ? |
+|---|---|---|
+| 1 | **Passerelle IA de la plateforme** : Vercel AI Gateway (jeton OIDC automatique) ou Netlify AI Gateway (variables injectées automatiquement) | Non |
+| 2 | Clé Gemini personnelle `GEMINI_API_KEY` | Oui (optionnelle) |
+| 3 | **Modèle APC local** construit à partir du référentiel CEB (`data/cebCurriculum.ts`) | Non : fonctionne toujours |
+
+Modèle par défaut : Gemini 3.8 Flash (`AI_GATEWAY_MODEL` / `GEMINI_MODEL` pour changer). La fiche indique la méthode utilisée (`generator`) ; un bandeau prévient l'enseignant si elle vient du modèle local.
+
+⚠️ **Netlify** : ne définissez pas `GEMINI_API_KEY` vous-même, sinon Netlify n'injecte plus la passerelle.
 
 ## Développement local
 
@@ -16,14 +28,14 @@ npm run build      # production -> dist/
 
 | Élément | Rôle |
 |---|---|
-| `server/generateSheet.ts` | Appel Gemini et validation (logique unique) |
+| `server/generateSheet.ts` | Orchestration des trois méthodes (logique unique) |
 | `server.ts` | Serveur Express local (`/api/sheets/generate`) |
 | `api/sheets/generate.ts` | Fonction **Vercel** (même logique) |
 | `netlify/functions/generate.mts` | Fonction **Netlify** (même logique) |
 
 ## Déploiement
 
-Variable d'environnement obligatoire sur chaque plateforme : **`GEMINI_API_KEY`**.
+Aucune variable obligatoire.
 
-- **Vercel** : `vercel.json` (Vite, sortie `dist`, réécriture des pages vers `index.html`, fonctions `api/`). Clé : *Settings → Environment Variables*, puis redéployer.
-- **Netlify** : `netlify.toml` (build, fonction, redirections). Clé : *Project configuration → Environment variables*, puis redéployer.
+- **Vercel** : `vercel.json` (Vite, sortie `dist`, réécriture des pages vers `index.html`, fonctions `api/`). La passerelle IA utilise les crédits AI Gateway de l'équipe Vercel.
+- **Netlify** : `netlify.toml` (build, fonction, redirections). La passerelle IA utilise les crédits du compte Netlify.

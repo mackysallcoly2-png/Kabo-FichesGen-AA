@@ -402,6 +402,19 @@ const SheetEditor: React.FC<SheetEditorProps> = ({ sheets = [], onSave }) => {
         </div>
       )}
 
+      {sheet?.notice && (
+        <div className="no-print mb-6 flex items-start gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+          <p className="flex-1 leading-relaxed">{sheet.notice}</p>
+          <button
+            onClick={() => setSheet({ ...sheet, notice: undefined })}
+            className="text-xs font-semibold underline underline-offset-2 hover:text-amber-950"
+          >
+            J'ai compris
+          </button>
+        </div>
+      )}
+
       {error && (
         <div
           className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"

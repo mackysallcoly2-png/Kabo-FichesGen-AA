@@ -8,8 +8,8 @@
 
 [functions]
   node_bundler = "esbuild"
-  # Le SDK Gemini utilise require() en interne : on le charge depuis node_modules
-  external_node_modules = ["@google/genai"]
+  # Ces SDK utilisent require() en interne : on les charge depuis node_modules
+  external_node_modules = ["@google/genai", "ai"]
 
 # Génération des fiches : appel serveur (la clé GEMINI_API_KEY reste côté serveur)
 [[redirects]]

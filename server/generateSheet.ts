@@ -1,56 +1,85 @@
 /**
- * Génération d'une fiche pédagogique par Gemini, côté serveur uniquement.
- * Module partagé par le serveur Express (développement local), la fonction
- * Vercel (api/sheets/generate.ts) et la fonction Netlify
- * (netlify/functions/generate.mts). La clé GEMINI_API_KEY ne quitte jamais le serveur.
+ * Génération d'une fiche pédagogique, côté serveur uniquement.
+ *
+ * Trois méthodes essayées dans l'ordre ; la première qui répond gagne :
+ *   1. Passerelle IA de la plateforme (aucune clé ni compte Google requis)
+ *      - Vercel : AI Gateway, authentifiée automatiquement par le jeton OIDC du projet
+ *      - Netlify : AI Gateway, qui injecte GEMINI_API_KEY + GOOGLE_GEMINI_BASE_URL
+ *   2. Clé Gemini personnelle (GEMINI_API_KEY) si elle est définie et acceptée
+ *   3. Générateur APC local à partir du référentiel CEB : jamais bloquant
+ *
+ * Module partagé par le serveur Express local, la fonction Vercel
+ * (api/sheets/generate.ts) et la fonction Netlify (netlify/functions/generate.mts).
  */
 import { GoogleGenAI, Type } from '@google/genai';
+import { z } from 'zod';
+import { CEB_DOMAINS } from '../data/cebCurriculum.js';
 
 export interface GenerationResult {
   status: number;
   body: Record<string, unknown>;
 }
 
-const getAiClient = (apiKey: string | undefined) => {
-  if (!apiKey) {
-    return null;
-  }
-  return new GoogleGenAI({
-    apiKey,
-    httpOptions: {
-      headers: {
-        'User-Agent': 'aistudio-build',
-      },
-    },
-  });
-};
+interface Demande {
+  activity: string;
+  gradeLevel: string;
+  topic: string;
+  language: string;
+  type: string;
+}
 
-const cleanJsonString = (str: string): string => {
-  const jsonMatch = str.match(/\{[\s\S]*\}/);
-  return jsonMatch ? jsonMatch[0] : str;
-};
+interface FicheBrute {
+  title?: string;
+  domain?: string;
+  subDomain?: string;
+  discipline?: string;
+  activity?: string;
+  competence?: string;
+  level?: string;
+  oa?: string;
+  contentSummary?: string;
+  specificObjective?: string;
+  duration?: string;
+  reference?: string;
+  material?: { collective?: string; individual?: string };
+  steps?: { name: string; objective: string; teacherActivity: string; studentActivity: string }[];
+}
 
-export async function genererFiche(
-  input: unknown,
-  apiKey: string | undefined = process.env.GEMINI_API_KEY
-): Promise<GenerationResult> {
-  const { activity, gradeLevel, topic, language = 'Français', type = 'LESSON' } = (input || {}) as Record<string, string>;
+/** Modèle utilisé par la passerelle Vercel (modifiable via AI_GATEWAY_MODEL). */
+const MODELE_PASSERELLE = process.env.AI_GATEWAY_MODEL || 'google/gemini-3.8-flash';
+/** Modèle utilisé via le SDK Gemini (passerelle Netlify ou clé personnelle). */
+const MODELE_GEMINI = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
+/** Délai maximal par appel d'IA, pour laisser le temps au plan de secours. */
+const DELAI_IA_MS = Number(process.env.AI_TIMEOUT_MS) || 25000;
 
-  if (!activity || !topic || !gradeLevel) {
-    return { status: 400, body: {
-      error: "Veuillez renseigner l'activité, la classe et le titre de la leçon.",
-    } };
-  }
+const SCHEMA_FICHE = z.object({
+  title: z.string(),
+  domain: z.string(),
+  subDomain: z.string(),
+  discipline: z.string(),
+  activity: z.string(),
+  competence: z.string(),
+  level: z.string(),
+  oa: z.string(),
+  contentSummary: z.string(),
+  specificObjective: z.string(),
+  duration: z.string(),
+  reference: z.string(),
+  material: z.object({ collective: z.string(), individual: z.string() }),
+  steps: z
+    .array(
+      z.object({
+        name: z.string(),
+        objective: z.string(),
+        teacherActivity: z.string(),
+        studentActivity: z.string(),
+      })
+    )
+    .min(3),
+});
 
-  const ai = getAiClient(apiKey);
-  if (!ai) {
-    return { status: 503, body: {
-      error:
-        "Clé API Gemini non configurée sur le serveur : ajoutez la variable d'environnement GEMINI_API_KEY (Vercel : Settings > Environment Variables ; Netlify : Project configuration > Environment variables), puis redéployez.",
-    } };
-  }
-
-  const systemInstruction = `Tu es l'Expert de référence du Ministère de l'Éducation Nationale du Sénégal, propulsé par KABO GenFiches AI 2.0. Tu es spécialisé dans l'Approche Par les Compétences (APC). Tu maîtrises l'intégralité du Guide Pédagogique du CEB (Curriculum de l'Éducation de Base) pour tous les cycles :
+const consignesSysteme = () => SYSTEM_INSTRUCTION;
+const SYSTEM_INSTRUCTION = `Tu es l'Expert de référence du Ministère de l'Éducation Nationale du Sénégal, propulsé par KABO GenFiches AI 2.0. Tu es spécialisé dans l'Approche Par les Compétences (APC). Tu maîtrises l'intégralité du Guide Pédagogique du CEB (Curriculum de l'Éducation de Base) pour tous les cycles :
   - Étape 1 : Cycle Fondamental 1 (CI, CP)
   - Étape 2 : Cycle Fondamental 2 (CE1, CE2)
   - Étape 3 : Cycle Fondamental 3 (CM1, CM2)
@@ -90,7 +119,7 @@ export async function genererFiche(
 
   RETOURNE EXCLUSIVEMENT DU JSON VALIDE.`;
 
-  const prompt = `En tant qu'expert du CEB Sénégal, génère la fiche pédagogique officielle pour :
+const construirePrompt = ({ gradeLevel, activity, topic, type, language }: Demande) => `En tant qu'expert du CEB Sénégal, génère la fiche pédagogique officielle pour :
   Niveau : "${gradeLevel}"
   Activité : "${activity}"
   Titre : "${topic}"
@@ -99,74 +128,209 @@ export async function genererFiche(
 
   VÉRIFICATION CURRICULAIRE : Assure-toi que la CB, le Palier, l'OA, le Contenu et les étapes correspondent exactement au guide pédagogique sénégalais pour le niveau ${gradeLevel}.`;
 
-  try {
-    const response = await ai.models.generateContent({
-      model: 'gemini-4-hydrogen',
-      contents: [{ parts: [{ text: prompt }] }],
-      config: {
-        systemInstruction,
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            title: { type: Type.STRING },
-            domain: { type: Type.STRING },
-            subDomain: { type: Type.STRING },
-            discipline: { type: Type.STRING },
-            activity: { type: Type.STRING },
-            competence: { type: Type.STRING },
-            level: { type: Type.STRING },
-            oa: { type: Type.STRING },
-            contentSummary: { type: Type.STRING },
-            specificObjective: { type: Type.STRING },
-            duration: { type: Type.STRING },
-            reference: { type: Type.STRING },
-            material: {
-              type: Type.OBJECT,
-              properties: {
-                collective: { type: Type.STRING },
-                individual: { type: Type.STRING },
-              },
-            },
-            steps: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  name: { type: Type.STRING },
-                  objective: { type: Type.STRING },
-                  teacherActivity: { type: Type.STRING },
-                  studentActivity: { type: Type.STRING },
-                },
-                required: ['name', 'objective', 'teacherActivity', 'studentActivity'],
-              },
+const nettoyerJson = (str: string): string => {
+  const m = str.match(/\{[\s\S]*\}/);
+  return m ? m[0] : str;
+};
+
+/* ---------- Méthode 1a : passerelle IA Vercel (OIDC, sans clé) ---------- */
+async function viaPasserelleVercel(d: Demande): Promise<FicheBrute> {
+  // Chargé seulement sur Vercel : le SDK dépend de modules propres à Vercel (OIDC)
+  const { generateObject } = await import('ai');
+  const { object } = await generateObject({
+    model: MODELE_PASSERELLE,
+    schema: SCHEMA_FICHE,
+    system: consignesSysteme(),
+    prompt: construirePrompt(d),
+    maxRetries: 1,
+    abortSignal: AbortSignal.timeout(DELAI_IA_MS),
+  });
+  return object;
+}
+
+/* ---------- Méthodes 1b et 2 : SDK Gemini (passerelle Netlify ou clé perso) ---------- */
+async function viaGemini(d: Demande, apiKey: string, baseUrl?: string): Promise<FicheBrute> {
+  const ai = new GoogleGenAI({
+    apiKey,
+    httpOptions: { ...(baseUrl ? { baseUrl } : {}), timeout: DELAI_IA_MS },
+  });
+  const response = await ai.models.generateContent({
+    model: MODELE_GEMINI,
+    contents: [{ parts: [{ text: construirePrompt(d) }] }],
+    config: {
+      systemInstruction: consignesSysteme(),
+      responseMimeType: 'application/json',
+      responseSchema: {
+        type: Type.OBJECT,
+        properties: {
+          title: { type: Type.STRING },
+          domain: { type: Type.STRING },
+          subDomain: { type: Type.STRING },
+          discipline: { type: Type.STRING },
+          activity: { type: Type.STRING },
+          competence: { type: Type.STRING },
+          level: { type: Type.STRING },
+          oa: { type: Type.STRING },
+          contentSummary: { type: Type.STRING },
+          specificObjective: { type: Type.STRING },
+          duration: { type: Type.STRING },
+          reference: { type: Type.STRING },
+          material: {
+            type: Type.OBJECT,
+            properties: {
+              collective: { type: Type.STRING },
+              individual: { type: Type.STRING },
             },
           },
-          required: [
-            'title',
-            'domain',
-            'subDomain',
-            'competence',
-            'level',
-            'oa',
-            'specificObjective',
-            'duration',
-            'steps',
-          ],
+          steps: {
+            type: Type.ARRAY,
+            items: {
+              type: Type.OBJECT,
+              properties: {
+                name: { type: Type.STRING },
+                objective: { type: Type.STRING },
+                teacherActivity: { type: Type.STRING },
+                studentActivity: { type: Type.STRING },
+              },
+              required: ['name', 'objective', 'teacherActivity', 'studentActivity'],
+            },
+          },
         },
+        required: ['title', 'domain', 'subDomain', 'competence', 'level', 'oa', 'specificObjective', 'duration', 'steps'],
       },
+    },
+  });
+  const text = response.text;
+  if (!text) throw new Error("Réponse vide du service d'IA.");
+  return JSON.parse(nettoyerJson(text)) as FicheBrute;
+}
+
+/* ---------- Méthode 3 : générateur APC local (référentiel CEB, sans IA) ---------- */
+const sansAccents = (t: string) =>
+  (t || '').toLowerCase().normalize('NFD').replace(/\p{Mn}+/gu, '').trim();
+
+export function genererFicheLocale(d: Demande): FicheBrute {
+  const act = sansAccents(d.activity);
+  const toutes = CEB_DOMAINS.flatMap(dom => dom.activities);
+  const activite =
+    toutes.find(a => sansAccents(a.name) === act) ||
+    toutes.find(a => act && (sansAccents(a.name).includes(act) || act.includes(sansAccents(a.name)))) ||
+    toutes.find(a => act && sansAccents(a.subDomain).includes(act));
+  const exemple = activite?.sampleTopics.find(s => s.gradeLevel === d.gradeLevel);
+  const etape = ['CI', 'CP'].includes(d.gradeLevel) ? 'Étape 1' : ['CE1', 'CE2'].includes(d.gradeLevel) ? 'Étape 2' : 'Étape 3';
+  const oa = exemple?.oa || `Maîtriser les notions liées à « ${d.topic} »`;
+  const typeLib = d.type === 'EXERCISE' ? "séance d'exercices" : d.type === 'EVALUATION' ? "séance d'évaluation" : 'leçon';
+
+  return {
+    title: d.topic,
+    domain: activite?.domain || 'À préciser selon le guide CEB',
+    subDomain: activite?.subDomain || 'À préciser',
+    discipline: activite?.domain || d.activity,
+    activity: activite?.name || d.activity,
+    competence: activite?.competenceSummary || 'Compétence de base (CB) du palier : à recopier depuis le guide pédagogique CEB.',
+    level: `${etape} – Palier de la classe de ${d.gradeLevel} (à préciser)`,
+    oa,
+    contentSummary: `${d.topic} : notions essentielles, exemples et applications contextualisées au Sénégal.`,
+    specificObjective: `Au terme de la ${typeLib}, l'élève de ${d.gradeLevel} devra être capable de réinvestir correctement les acquis sur « ${d.topic} » dans au moins 3 exercices sur 4.`,
+    duration: ['CI', 'CP'].includes(d.gradeLevel) ? '30 min' : '45 min',
+    reference: `Guide pédagogique CEB ${d.gradeLevel} – ${activite?.name || d.activity}`,
+    material: {
+      collective: 'Tableau, craies de couleur, supports illustrés, guide pédagogique CEB',
+      individual: 'Ardoise, cahier d’exercices, stylo',
+    },
+    steps: [
+      {
+        name: '1. Mise en train / Révision',
+        objective: 'Mobiliser les prérequis',
+        teacherActivity: `Propose un rappel rapide (calcul mental, questions orales ou jeu) sur les prérequis de « ${d.topic} ».`,
+        studentActivity: 'Répondent sur l’ardoise ou oralement ; corrigent collectivement.',
+      },
+      {
+        name: '2. Mise en situation',
+        objective: 'Susciter l’intérêt et poser le problème',
+        teacherActivity: `Présente une situation-problème tirée du vécu des élèves (marché, maison, école, quartier) en lien avec « ${d.topic} » et donne la consigne.`,
+        studentActivity: 'Écoutent, reformulent la consigne et émettent des hypothèses.',
+      },
+      {
+        name: '3. Construction des savoirs',
+        objective: oa,
+        teacherActivity: 'Guide l’observation, recueille les hypothèses, fait vérifier en groupes puis institutionnalise la règle ou la notion au tableau (trace écrite).',
+        studentActivity: 'Observent, manipulent, échangent en groupes, vérifient leurs hypothèses puis recopient la trace écrite.',
+      },
+      {
+        name: '4. Consolidation / Entraînement',
+        objective: 'Fixer les acquis',
+        teacherActivity: `Propose des exercices d'application graduée sur « ${d.topic} » et apporte une aide différenciée.`,
+        studentActivity: 'Font les exercices individuellement puis participent à la correction.',
+      },
+      {
+        name: '5. Évaluation',
+        objective: 'Vérifier l’atteinte de l’OS',
+        teacherActivity: 'Soumet un item d’évaluation aligné sur l’objectif spécifique, corrige et prévoit la remédiation.',
+        studentActivity: 'Traitent l’item individuellement ; ceux en difficulté bénéficient d’une remédiation.',
+      },
+    ],
+  };
+}
+
+/* ---------- Orchestration ---------- */
+const resume = (err: unknown) => (err instanceof Error ? err.message : String(err)).slice(0, 300);
+
+export async function genererFiche(
+  input: unknown,
+  apiKey: string | undefined = process.env.GEMINI_API_KEY
+): Promise<GenerationResult> {
+  const { activity, gradeLevel, topic, language = 'Français', type = 'LESSON' } = (input || {}) as Record<string, string>;
+  if (!activity || !topic || !gradeLevel) {
+    return {
+      status: 400,
+      body: { error: "Veuillez renseigner l'activité, la classe et le titre de la leçon." },
+    };
+  }
+  const demande: Demande = { activity, gradeLevel, topic, language, type };
+
+  const methodes: { nom: string; run: () => Promise<FicheBrute> }[] = [];
+  if (process.env.VERCEL || process.env.AI_GATEWAY_API_KEY) {
+    methodes.push({ nom: `Vercel AI Gateway (${MODELE_PASSERELLE})`, run: () => viaPasserelleVercel(demande) });
+  }
+  if (apiKey) {
+    const baseUrl = process.env.GOOGLE_GEMINI_BASE_URL;
+    methodes.push({
+      nom: baseUrl ? `Netlify AI Gateway (${MODELE_GEMINI})` : `Gemini (${MODELE_GEMINI})`,
+      run: () => viaGemini(demande, apiKey, baseUrl),
     });
+  }
 
-    const text = response.text;
-    if (!text) {
-      return { status: 502, body: { error: "Réponse vide du service d'IA." } };
+  let data: FicheBrute | null = null;
+  let generateur = '';
+  const echecs: string[] = [];
+  for (const m of methodes) {
+    try {
+      const resultat = await m.run();
+      if (!Array.isArray(resultat.steps) || resultat.steps.length === 0) {
+        throw new Error('Fiche incomplète (aucune étape).');
+      }
+      data = resultat;
+      generateur = m.nom;
+      break;
+    } catch (err) {
+      console.error(`Échec ${m.nom} :`, resume(err));
+      echecs.push(`${m.nom} : ${resume(err)}`);
     }
+  }
 
-    const data = JSON.parse(cleanJsonString(text));
+  let notice: string | undefined;
+  if (!data) {
+    data = genererFicheLocale(demande);
+    generateur = 'Modèle APC local (sans IA)';
+    notice =
+      "L'IA n'est pas disponible pour le moment : cette fiche a été préparée à partir du modèle APC et du référentiel CEB. Complétez-la (CB, palier, contenus) avant utilisation.";
+  }
 
-    return { status: 200, body: {
+  return {
+    status: 200,
+    body: {
       ...data,
-      // Protège l'éditeur si l'IA omet les étapes (sheet.steps.map planterait)
       steps: Array.isArray(data.steps) ? data.steps : [],
       id: Math.random().toString(36).slice(2, 11),
       createdAt: Date.now(),
@@ -179,39 +343,9 @@ export async function genererFiche(
         individual: data.material?.individual || 'Ardoise, cahier, stylo',
       },
       reference: data.reference || `Guide Pédagogique CEB ${gradeLevel}`,
-    } };
-  } catch (err: unknown) {
-    console.error('Gemini server error:', err);
-    const message =
-      err instanceof Error ? err.message : 'Erreur lors de la génération de la fiche.';
-    // Messages explicites pour les refus de Google (clé, facturation, quota)
-    if (/free tier is not available|billing/i.test(message)) {
-      return {
-        status: 502,
-        body: {
-          error:
-            "Google refuse la clé Gemini : l'offre gratuite n'est pas disponible pour ce projet. Activez la facturation sur https://aistudio.google.com/billing ou utilisez une clé d'un autre projet.",
-        },
-      };
-    }
-    if (/API key not valid|API_KEY_INVALID|PERMISSION_DENIED|UNAUTHENTICATED/i.test(message)) {
-      return {
-        status: 502,
-        body: {
-          error:
-            'Clé Gemini refusée par Google (invalide ou sans autorisation). Vérifiez GEMINI_API_KEY sur Vercel / Netlify puis redéployez.',
-        },
-      };
-    }
-    const status = message.includes('429') || message.includes('RESOURCE_EXHAUSTED') ? 429 : 500;
-    return {
-      status,
-      body: {
-        error:
-          status === 429
-            ? 'Limite de requêtes atteinte. Veuillez patienter quelques instants avant de réessayer.'
-            : 'Erreur lors de la génération de la fiche. Veuillez réessayer.',
-      },
-    };
-  }
+      generator: generateur,
+      ...(notice ? { notice } : {}),
+      ...(echecs.length && process.env.NODE_ENV !== 'production' ? { diagnostics: echecs } : {}),
+    },
+  };
 }
