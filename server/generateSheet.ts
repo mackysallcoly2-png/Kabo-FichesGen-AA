@@ -208,8 +208,14 @@ async function viaGemini(d: Demande, apiKey: string, baseUrl?: string): Promise<
 /* ---------- Méthode OpenAI-compatible : Groq, OpenRouter… (clé gratuite, sans carte) ---------- */
 const DESCRIPTION_JSON = `Réponds UNIQUEMENT par un objet JSON avec ces clés : title, domain, subDomain, discipline, activity, competence, level, oa, contentSummary, specificObjective, duration, reference, material {collective, individual}, steps [{name, objective, teacherActivity, studentActivity}] (5 étapes APC).`;
 
-async function viaCompatibleOpenAI(d: Demande, apiKey: string, baseUrl: string, modele: string): Promise<FicheBrute> {
-  const res = await fetch(`${baseUrl.replace(/\/$/, '')}/chat/completions`, {
+/** Modèles préférés, du meilleur au plus léger, si le modèle configuré a été retiré. */
+const MODELES_PREFERES = [
+  /gpt-oss-120b/i, /llama-4.*maverick/i, /llama-4/i, /qwen.*3/i, /llama-3\.3-70b/i, /gpt-oss-20b/i, /llama/i,
+];
+const EXCLUS = /whisper|guard|tts|embed|vision|audio|compound|allam/i;
+
+async function appelChat(d: Demande, apiKey: string, baseUrl: string, modele: string) {
+  const res = await fetch(`${baseUrl}/chat/completions`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
     signal: AbortSignal.timeout(DELAI_IA_MS),
@@ -224,13 +230,40 @@ async function viaCompatibleOpenAI(d: Demande, apiKey: string, baseUrl: string, 
     }),
   });
   const json = (await res.json().catch(() => ({}))) as {
-    error?: { message?: string } | string;
+    error?: { message?: string; code?: string } | string;
     choices?: { message?: { content?: string } }[];
   };
-  if (!res.ok) {
-    const msg = typeof json.error === 'string' ? json.error : json.error?.message;
-    throw new Error(`HTTP ${res.status} ${msg || ''}`.trim());
+  return { res, json };
+}
+
+async function choisirModeleDisponible(apiKey: string, baseUrl: string): Promise<string | null> {
+  const res = await fetch(`${baseUrl}/models`, {
+    headers: { Authorization: `Bearer ${apiKey}` },
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!res.ok) return null;
+  const json = (await res.json().catch(() => ({}))) as { data?: { id: string; active?: boolean }[] };
+  const ids = (json.data || []).filter(m => m.active !== false).map(m => m.id).filter(id => !EXCLUS.test(id));
+  for (const motif of MODELES_PREFERES) {
+    const trouve = ids.find(id => motif.test(id));
+    if (trouve) return trouve;
   }
+  return ids[0] || null;
+}
+
+async function viaCompatibleOpenAI(d: Demande, apiKey: string, baseUrlBrut: string, modele: string): Promise<FicheBrute> {
+  const baseUrl = baseUrlBrut.replace(/\/$/, '');
+  let { res, json } = await appelChat(d, apiKey, baseUrl, modele);
+  const message = () => (typeof json.error === 'string' ? json.error : json.error?.message) || '';
+  // Modèle retiré ou inconnu : on choisit automatiquement un modèle disponible
+  if (res.status === 404 || /model.*(not exist|not found|decommissioned|deprecated)/i.test(message())) {
+    const remplacant = await choisirModeleDisponible(apiKey, baseUrl);
+    if (remplacant && remplacant !== modele) {
+      console.warn(`Modèle ${modele} indisponible, utilisation de ${remplacant}`);
+      ({ res, json } = await appelChat(d, apiKey, baseUrl, remplacant));
+    }
+  }
+  if (!res.ok) throw new Error(`HTTP ${res.status} ${message()}`.trim());
   const texte = json.choices?.[0]?.message?.content;
   if (!texte) throw new Error("Réponse vide du service d'IA.");
   return JSON.parse(nettoyerJson(texte)) as FicheBrute;
@@ -247,7 +280,12 @@ export function genererFicheLocale(d: Demande): FicheBrute {
     toutes.find(a => sansAccents(a.name) === act) ||
     toutes.find(a => act && (sansAccents(a.name).includes(act) || act.includes(sansAccents(a.name)))) ||
     toutes.find(a => act && sansAccents(a.subDomain).includes(act));
-  const exemple = activite?.sampleTopics.find(s => s.gradeLevel === d.gradeLevel);
+  const motsTheme = sansAccents(d.topic).split(/[^a-z0-9]+/).filter(m => m.length > 3);
+  const exemple = activite?.sampleTopics.find(
+    s =>
+      s.gradeLevel === d.gradeLevel &&
+      motsTheme.some(m => sansAccents(`${s.topic} ${s.oa}`).includes(m.replace(/s$/, '')))
+  );
   const etape = ['CI', 'CP'].includes(d.gradeLevel) ? 'Étape 1' : ['CE1', 'CE2'].includes(d.gradeLevel) ? 'Étape 2' : 'Étape 3';
   const oa = exemple?.oa || `Maîtriser les notions liées à « ${d.topic} »`;
   const typeLib = d.type === 'EXERCISE' ? "séance d'exercices" : d.type === 'EVALUATION' ? "séance d'évaluation" : 'leçon';
