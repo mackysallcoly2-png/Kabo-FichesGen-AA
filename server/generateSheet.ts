@@ -184,6 +184,25 @@ export async function genererFiche(
     console.error('Gemini server error:', err);
     const message =
       err instanceof Error ? err.message : 'Erreur lors de la génération de la fiche.';
+    // Messages explicites pour les refus de Google (clé, facturation, quota)
+    if (/free tier is not available|billing/i.test(message)) {
+      return {
+        status: 502,
+        body: {
+          error:
+            "Google refuse la clé Gemini : l'offre gratuite n'est pas disponible pour ce projet. Activez la facturation sur https://aistudio.google.com/billing ou utilisez une clé d'un autre projet.",
+        },
+      };
+    }
+    if (/API key not valid|API_KEY_INVALID|PERMISSION_DENIED|UNAUTHENTICATED/i.test(message)) {
+      return {
+        status: 502,
+        body: {
+          error:
+            'Clé Gemini refusée par Google (invalide ou sans autorisation). Vérifiez GEMINI_API_KEY sur Vercel / Netlify puis redéployez.',
+        },
+      };
+    }
     const status = message.includes('429') || message.includes('RESOURCE_EXHAUSTED') ? 429 : 500;
     return {
       status,
