@@ -23,7 +23,12 @@ const App: React.FC = () => {
   });
 
   useEffect(() => {
-    localStorage.setItem('edu_sheets', JSON.stringify(sheets));
+    try {
+      localStorage.setItem('edu_sheets', JSON.stringify(sheets));
+    } catch (err) {
+      // Stockage plein ou navigation privée : l'application reste utilisable
+      console.warn('Sauvegarde locale impossible :', err);
+    }
   }, [sheets]);
 
   const addSheet = (sheet: PedagogicalSheet) => {
@@ -76,7 +81,7 @@ const App: React.FC = () => {
       <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
         {/* Strict 3-Zone Top Bar */}
         <header className="bg-white border-b border-slate-200 sticky top-0 z-40 no-print">
-          <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between gap-8">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3 sm:gap-8">
             {/* Zone 1: Brand Wordmark (single line, no attached pills) */}
             <Link
               to="/"
@@ -102,10 +107,10 @@ const App: React.FC = () => {
             <div className="flex items-center shrink-0">
               <Link
                 to="/create"
-                className="bg-indigo-700 text-white px-4 py-2 rounded-lg text-xs font-semibold hover:bg-indigo-800 transition-colors inline-flex items-center gap-2 whitespace-nowrap shrink-0"
+                className="bg-indigo-700 text-white px-3 sm:px-4 py-2 rounded-lg text-xs font-semibold hover:bg-indigo-800 transition-colors inline-flex items-center gap-2 whitespace-nowrap shrink-0"
               >
                 <FilePlus className="w-4 h-4" />
-                <span>Nouvelle fiche</span>
+                <span className="max-[400px]:hidden">Nouvelle fiche</span>
               </Link>
             </div>
           </div>

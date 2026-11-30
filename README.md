@@ -1,20 +1,29 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
-</div>
+# KABO GenFiches AI 2.0
 
-# Run and deploy your AI Studio app
+Plateforme web de conception de fiches pédagogiques conformes au Curriculum de l'Éducation de Base (CEB / APC) du Sénégal. La génération par IA utilise Gemini **côté serveur** : la clé n'est jamais envoyée au navigateur.
 
-This contains everything you need to run your app locally.
+## Développement local
 
-View your app in AI Studio: https://ai.studio/apps/7432cce5-c7f3-43ff-aad2-e44e1c88be82
+```bash
+npm install
+echo "GEMINI_API_KEY=votre_cle" > .env.local
+npm run dev        # http://localhost:3000 (Express + Vite)
+npm run lint       # vérification des types
+npm run build      # production -> dist/
+```
 
-## Run Locally
+## Architecture
 
-**Prerequisites:**  Node.js
+| Élément | Rôle |
+|---|---|
+| `server/generateSheet.ts` | Appel Gemini et validation (logique unique) |
+| `server.ts` | Serveur Express local (`/api/sheets/generate`) |
+| `api/sheets/generate.ts` | Fonction **Vercel** (même logique) |
+| `netlify/functions/generate.mts` | Fonction **Netlify** (même logique) |
 
+## Déploiement
 
-1. Install dependencies:
-   `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
-3. Run the app:
-   `npm run dev`
+Variable d'environnement obligatoire sur chaque plateforme : **`GEMINI_API_KEY`**.
+
+- **Vercel** : `vercel.json` (Vite, sortie `dist`, réécriture des pages vers `index.html`, fonctions `api/`). Clé : *Settings → Environment Variables*, puis redéployer.
+- **Netlify** : `netlify.toml` (build, fonction, redirections). Clé : *Project configuration → Environment variables*, puis redéployer.

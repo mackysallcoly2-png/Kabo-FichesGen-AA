@@ -1,0 +1,25 @@
+# Déploiement Netlify : application Vite + fonction serveur pour Gemini
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+[functions]
+  node_bundler = "esbuild"
+  # Le SDK Gemini utilise require() en interne : on le charge depuis node_modules
+  external_node_modules = ["@google/genai"]
+
+# Génération des fiches : appel serveur (la clé GEMINI_API_KEY reste côté serveur)
+[[redirects]]
+  from = "/api/sheets/generate"
+  to = "/.netlify/functions/generate"
+  status = 200
+  force = true
+
+# Application à pages multiples (React Router) : /create, /edit/…, /curriculum
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200

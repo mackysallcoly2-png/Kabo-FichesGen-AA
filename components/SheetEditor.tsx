@@ -162,9 +162,13 @@ const SheetEditor: React.FC<SheetEditorProps> = ({ sheets = [], onSave }) => {
   useEffect(() => {
     if (id) return;
     const timer = setTimeout(() => {
-      localStorage.setItem('kabo_draft_form', JSON.stringify(formData));
-      if (sheet) {
-        localStorage.setItem('kabo_draft_sheet', JSON.stringify(sheet));
+      try {
+        localStorage.setItem('kabo_draft_form', JSON.stringify(formData));
+        if (sheet) {
+          localStorage.setItem('kabo_draft_sheet', JSON.stringify(sheet));
+        }
+      } catch {
+        // Stockage indisponible : le brouillon n'est simplement pas conservé
       }
       const now = new Date();
       setLastSavedTime(
@@ -303,11 +307,12 @@ const SheetEditor: React.FC<SheetEditorProps> = ({ sheets = [], onSave }) => {
     } catch (err: unknown) {
       console.error('PDF export error:', err);
       setError(
-        err instanceof Error
-          ? err.message
-          : "Échec de l'export PDF. Utilisez l'impression du navigateur (Ctrl+P)."
+        "Échec de l'export PDF. Utilisez « Imprimer A4 » puis « Enregistrer au format PDF »."
       );
     } finally {
+      // html2pdf laisse son calque de capture dans la page en cas d'échec :
+      // il recouvre alors toute l'interface et bloque les clics.
+      document.querySelectorAll('.html2pdf__overlay, .html2pdf__container').forEach(el => el.remove());
       setPdfLoading(false);
     }
   };
@@ -322,7 +327,8 @@ const SheetEditor: React.FC<SheetEditorProps> = ({ sheets = [], onSave }) => {
     link.href = url;
     link.download = `CEB_${sheet.gradeLevel}_${sheet.title.replace(/\s+/g, '_')}.doc`;
     link.click();
-    URL.revokeObjectURL(url);
+    // Libération différée : certains navigateurs annulent le téléchargement si l'URL est révoquée tout de suite
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   const handleCopyText = async () => {
@@ -694,7 +700,7 @@ const SheetEditor: React.FC<SheetEditorProps> = ({ sheets = [], onSave }) => {
             <div className="space-y-6">
               {/* View Mode Switcher */}
               <div className="flex flex-wrap items-center justify-between gap-4 no-print">
-                <div className="inline-flex items-center p-1 bg-slate-200/70 rounded-lg">
+                <div className="inline-flex flex-wrap items-center p-1 bg-slate-200/70 rounded-lg max-w-full">
                   <button
                     onClick={() => setViewMode('edit')}
                     className={`px-4 py-2 rounded-md text-xs font-semibold transition-colors inline-flex items-center gap-2 whitespace-nowrap shrink-0 ${

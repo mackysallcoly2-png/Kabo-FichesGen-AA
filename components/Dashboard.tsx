@@ -304,7 +304,7 @@ const Dashboard: React.FC<DashboardProps> = ({
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 mb-8">
         <div className="flex flex-wrap items-center gap-3">
           {/* Segmented Type Filter */}
-          <div className="inline-flex items-center p-1 bg-slate-200/70 rounded-lg">
+          <div className="inline-flex flex-wrap items-center p-1 bg-slate-200/70 rounded-lg max-w-full">
             {[
               { id: 'ALL', label: 'Toutes' },
               { id: SheetType.LESSON, label: 'Leçons' },
